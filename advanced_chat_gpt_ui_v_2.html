@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Advanced AI Chat v2</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0d1117;
+      color: #ffffff;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 260px;
+      background: #161b22;
+      padding: 20px;
+      box-sizing: border-box;
+      border-right: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar h2 {
+      margin: 0 0 15px;
+      font-size: 20px;
+    }
+
+    .sidebar label {
+      font-size: 13px;
+      margin-top: 10px;
+      color: #9ba3b4;
+    }
+
+    .sidebar input,
+    .sidebar select,
+    .sidebar textarea,
+    .sidebar button {
+      width: 100%;
+      margin-top: 5px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      color: white;
+      outline: none;
+    }
+
+    .sidebar button {
+      background: #238636;
+      border: none;
+      cursor: pointer;
+      margin-top: 12px;
+      font-weight: bold;
+    }
+
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-header {
+      padding: 15px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    .msg {
+      margin-bottom: 18px;
+      max-width: 75%;
+      padding: 12px;
+      border-radius: 12px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+
+    .user {
+      background: #238636;
+      margin-left: auto;
+    }
+
+    .ai {
+      background: #30363d;
+    }
+
+    .input-box {
+      padding: 15px;
+      background: #161b22;
+      border-top: 1px solid #30363d;
+      display: flex;
+      gap: 10px;
+    }
+
+    .input-box textarea {
+      flex: 1;
+      height: 60px;
+      resize: none;
+      border-radius: 8px;
+      padding: 10px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      color: white;
+    }
+
+    .send-btn {
+      width: 120px;
+      background: #1f6feb;
+      border: none;
+      cursor: pointer;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="sidebar">
+    <h2>AI Settings</h2>
+
+    <label>API Key</label>
+    <input id="apiKey" placeholder="sk-..." />
+
+    <label>Model</label>
+    <select id="model">
+      <option value="gpt-4o-mini">gpt-4o-mini</option>
+      <option value="gpt-4">gpt-4</option>
+      <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+    </select>
+
+    <label>Temperature</label>
+    <input type="range" id="temp" min="0" max="1" step="0.05" value="0.2" />
+
+    <label>System Prompt</label>
+    <textarea id="system" rows="4">You are a smart, advanced AI like ChatGPT.</textarea>
+
+    <button onclick="saveSettings()">Save Settings</button>
+  </div>
+
+  <div class="chat-area">
+    <div class="chat-header">Advanced AI Chat</div>
+
+    <div class="messages" id="messages"></div>
+
+    <div class="input-box">
+      <textarea id="userInput" placeholder="Type your message..."></textarea>
+      <button class="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+
+<script>
+const msgBox = document.getElementById("messages");
+
+function addMessage(text, role) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  div.textContent = text;
+  msgBox.appendChild(div);
+  msgBox.scrollTop = msgBox.scrollHeight;
+}
+
+function saveSettings() {
+  localStorage.setItem("ai_key", document.getElementById("apiKey").value);
+  localStorage.setItem("ai_model", document.getElementById("model").value);
+  localStorage.setItem("ai_temp", document.getElementById("temp").value);
+  localStorage.setItem("ai_system", document.getElementById("system").value);
+  alert("Settings Saved ✔");
+}
+
+async function sendMessage() {
+  const input = document.getElementById("userInput").value.trim();
+  if (!input) return;
+
+  addMessage(input, "user");
+  document.getElementById("userInput").value = "";
+
+  const key = localStorage.getItem("ai_key");
+  const model = localStorage.getItem("ai_model") || "gpt-4o-mini";
+  const temp = parseFloat(localStorage.getItem("ai_temp") || 0.2);
+  const system = localStorage.getItem("ai_system") || "You are a helpful AI";
+
+  if (!key) {
+    addMessage("❗ API key missing. Go to sidebar and enter your key.", "ai");
+    return;
+  }
+
+  addMessage("Thinking...", "ai");
+  const thinkingNode = msgBox.lastChild;
+
+  const body = {
+    model: model,
+    temperature: temp,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: input }
+    ],
+    stream: true
+  };
+
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + key
+    },
+    body: JSON.stringify(body)
+  });
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  let full = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    const chunk = decoder.decode(value);
+    const lines = chunk.split("\n");
+
+    for (const line of lines) {
+      if (line.startsWith("data: ")) {
+        const json = line.replace("data: ", "").trim();
+        if (json === "[DONE]") break;
+
+        try {
+          const parsed = JSON.parse(json);
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) {
+            full += delta;
+            thinkingNode.textContent = full;
+          }
+        } catch {}
+      }
+    }
+  }
+}
+</script>
+
+</body>
+</html>
